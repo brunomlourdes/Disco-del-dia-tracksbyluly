@@ -121,12 +121,13 @@ const ARCHIVO='historial.json';
 let last=0;
 async function mb(params){
   for(let i=0;;i++){
-    const w=1100*(i+1)-(Date.now()-last); if(w>0) await sleep(w); last=Date.now();
+    const w=(i?Math.min(1500*2**i,12000):1100)-(Date.now()-last); if(w>0) await sleep(w); last=Date.now();
+    if(i) estado('MusicBrainz está con mucha gente, esperando un poquito…');
     let r;
     try{r=await fetch(API+'?'+new URLSearchParams({...params,fmt:'json'}),{headers:{Accept:'application/json'}})}
     catch(e){if(i<2)continue;throw new Error('No se pudo conectar con MusicBrainz. Si abriste el archivo desde una vista previa (la de Claude o la de archivos del celu), abrilo en el navegador o desde tu página de GitHub.')}
     if(r.ok) return r.json();
-    if((r.status===503||r.status===429)&&i<3) continue;
+    if((r.status===503||r.status===429)&&i<5) continue;
     const er=new Error('MusicBrainz respondió '+r.status+'. Probá de nuevo en un rato.'); er.status=r.status; throw er;
   }
 }
@@ -154,10 +155,12 @@ async function azar(rand){
     for(const [query,txt] of consultas(rand)){
       try{
         estado(`Revolviendo las bateas ${txt}…`);
-        const c=await mb({query,limit:1}); const total=c.count||0; if(!total) continue;
+        const off=Math.floor(rand()*300);
         let r;
-        try{r=await mb({query,limit:25,offset:Math.floor(rand()*Math.min(total-1,2000))})}
+        try{r=await mb({query,limit:25,offset:off})}
         catch(e){if(e.status!==400)throw e; r=await mb({query,limit:25})}
+        if(!(r['release-groups']||[]).length&&r.count>0) r=await mb({query,limit:25,offset:Math.floor(rand()*Math.min(r.count,300))});
+        if(!r.count) continue;
         const cands=(r['release-groups']||[]).filter(g=>!(g['secondary-types']||[]).length);
         if(cands.length) return aDisco(cands[Math.floor(rand()*cands.length)]);
         break;
