@@ -99,75 +99,54 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <button id="mas" hidden>Ver más</button>
 </section>
 
-<footer><span>Catálogo: MusicBrainz · Tapas: Cover Art Archive</span><button id="soy">Soy Lulu</button></footer>
+<footer><span>Catálogo y tapas: Apple Music</span><button id="soy">Soy Lulu</button></footer>
 </main>
 
 <script>
 {
-const API='https://musicbrainz.org/ws/2/release-group';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hoyStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
-const tapaUrl=(id,px)=>'https://coverartarchive.org/release-group/'+encodeURIComponent(id)+'/front-'+px;
+const tapaUrl=(a,px)=>a.cover?a.cover.replace(/\d+x\d+bb/,px+'x'+px+'bb'):'https://coverartarchive.org/release-group/'+encodeURIComponent(a.id)+'/front-'+(px>300?500:250);
 
 /* Repo de GitHub: se detecta solo desde la dirección usuario.github.io/repo */
 const OWNER=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
 const REPO=location.pathname.split('/').filter(Boolean)[0]||(OWNER?OWNER+'.github.io':'');
 const ARCHIVO='historial.json';
 
-let last=0;
-async function mb(params){
-  for(let i=0;;i++){
-    const w=(i?Math.min(1500*2**i,12000):1100)-(Date.now()-last); if(w>0) await sleep(w); last=Date.now();
-    if(i) estado('MusicBrainz está con mucha gente, esperando un poquito…');
-    let r;
-    try{r=await fetch(API+'?'+new URLSearchParams({...params,fmt:'json'}),{headers:{Accept:'application/json'}})}
-    catch(e){if(i<2)continue;throw new Error('No se pudo conectar con MusicBrainz. Si abriste el archivo desde una vista previa (la de Claude o la de archivos del celu), abrilo en el navegador o desde tu página de GitHub.')}
-    if(r.ok) return r.json();
-    if((r.status===503||r.status===429)&&i<5) continue;
-    const er=new Error('MusicBrainz respondió '+r.status+'. Probá de nuevo en un rato.'); er.status=r.status; throw er;
-  }
+/* ---------- Catálogo de Apple (iTunes Search, vía JSONP) ---------- */
+function jsonp(url){return new Promise((res,rej)=>{
+  const cb='cb'+Math.random().toString(36).slice(2), s=document.createElement('script');
+  const fin=()=>{clearTimeout(t);delete window[cb];s.remove()};
+  const t=setTimeout(()=>{fin();rej(new Error('El catálogo de Apple no respondió. Probá de nuevo.'))},15000);
+  window[cb]=d=>{fin();res(d)};
+  s.onerror=()=>{fin();rej(new Error('No se pudo conectar con el catálogo de Apple.'))};
+  s.src=url+'&callback='+cb; document.head.appendChild(s);
+})}
+async function itunes(term,limit){
+  const d=await jsonp('https://itunes.apple.com/search?'+new URLSearchParams({term,media:'music',entity:'album',limit:String(limit||200)}));
+  return (d.results||[]).filter(x=>x.collectionId&&x.collectionName);
 }
+function aDisco(x,mio){return{id:String(x.collectionId),title:x.collectionName,artist:x.artistName||'Artista desconocido',
+  date:(x.releaseDate||'').slice(0,10),tags:x.primaryGenreName?[x.primaryGenreName]:[],
+  cover:x.artworkUrl100||'',url:x.collectionViewUrl||'',mio:!!mio}}
 function rng(seed){let h=1779033703^seed.length;for(let i=0;i<seed.length;i++){h=Math.imul(h^seed.charCodeAt(i),3432918353);h=h<<13|h>>>19}
   let a=h>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function aDisco(g,mio){return{id:g.id,title:g.title,
-  artist:(g['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join('')||'Artista desconocido',
-  date:g['first-release-date']||'',tags:(g.tags||[]).sort((a,b)=>b.count-a.count).slice(0,3).map(t=>t.name),mio:!!mio}}
-
-const GENEROS=['rock','pop','jazz','soul','funk','folk','blues','electronic','hip hop','punk','reggae','metal','country','ambient','indie rock','psychedelic rock','bossa nova','tango','cumbia','salsa','latin','singer-songwriter','r&b','disco','house','techno','post-punk','new wave','shoegaze','classical','gospel','afrobeat','dream pop','folk rock','hard rock','progressive rock','alternative rock','trip hop','experimental','world'];
-function consultas(rand){
-  const anioMax=new Date().getFullYear()-1;
-  const y=1955+Math.floor(rand()*(anioMax-1955+1));
-  const g=GENEROS[Math.floor(rand()*GENEROS.length)];
-  return [
-    [`primarytype:album AND firstreleasedate:[${y}-01-01 TO ${y}-12-31]`,`de ${y}`],
-    [`primarytype:album AND firstreleasedate:${y}*`,`de ${y}`],
-    [`primarytype:album AND tag:"${g}"`,`de ${g}`],
-    [`type:album AND tag:${g.split(' ')[0]}`,`de ${g}`]
-  ];
-}
+const PALABRAS=['rock','pop','jazz','soul','funk','folk','blues','electronic','hip hop','punk','reggae','metal','country','ambient','indie','psychedelic','bossa nova','tango','cumbia','salsa','rock nacional','disco','house','techno','post-punk','new wave','shoegaze','gospel','afrobeat','dream pop','trip hop','experimental','samba','flamenco','bolero','folklore',
+  'love','night','blue','sun','city','river','dream','fire','heart','song','life','time','world','gold','rain','moon','road','home','light','summer','soul','sky','ocean','street','wild','black','white','red','paradise','midnight','sunday','california','paris','tokyo','amor','noche','luna','mar','sol','vida','corazón','calle','tiempo','sueño','fuego','cielo','ciudad'];
+const malo=x=>/(- single|- ep|karaoke|tribute|lullaby|in the style of|workout|greatest hits|best of|grandes éxitos)/i.test(x.collectionName)||(x.trackCount||0)<6;
 async function azar(rand){
-  let ultimo=null;
-  for(let ronda=0;ronda<3;ronda++){
-    for(const [query,txt] of consultas(rand)){
-      try{
-        estado(`Revolviendo las bateas ${txt}…`);
-        const off=Math.floor(rand()*300);
-        let r;
-        try{r=await mb({query,limit:25,offset:off})}
-        catch(e){if(e.status!==400)throw e; r=await mb({query,limit:25})}
-        if(!(r['release-groups']||[]).length&&r.count>0) r=await mb({query,limit:25,offset:Math.floor(rand()*Math.min(r.count,300))});
-        if(!r.count) continue;
-        const cands=(r['release-groups']||[]).filter(g=>!(g['secondary-types']||[]).length);
-        if(cands.length) return aDisco(cands[Math.floor(rand()*cands.length)]);
-        break;
-      }catch(e){ultimo=e; if(e.status!==400) throw e}
-    }
+  for(let i=0;i<4;i++){
+    const term=PALABRAS[Math.floor(rand()*PALABRAS.length)];
+    estado(`Revolviendo las bateas: “${term}”…`);
+    const lista=(await itunes(term,200)).filter(x=>!malo(x));
+    if(lista.length) return aDisco(lista[Math.floor(rand()*lista.length)]);
+    await sleep(800);
   }
-  throw ultimo||new Error('No encontré un álbum, probá de nuevo.');
+  throw new Error('No encontré un álbum, probá de nuevo.');
 }
 
 /* ---------- GitHub (solo Lulu escribe) ---------- */
@@ -206,15 +185,16 @@ function mostrar(a,tipo){
   $('titulo').textContent=a.title; $('artista').textContent=a.artist;
   $('meta').textContent=[a.date?.slice(0,4),...(a.tags||[])].filter(Boolean).join(' · ');
   const q=encodeURIComponent(a.artist+' '+a.title);
-  $('links').innerHTML=[['Spotify','https://open.spotify.com/search/'+q],['YouTube','https://www.youtube.com/results?search_query='+q+'+full+album'],['Bandcamp','https://bandcamp.com/search?q='+q],['MusicBrainz','https://musicbrainz.org/release-group/'+encodeURIComponent(a.id)]]
+  $('links').innerHTML=[['Spotify','https://open.spotify.com/search/'+q],['YouTube','https://www.youtube.com/results?search_query='+q+'+full+album'],['Bandcamp','https://bandcamp.com/search?q='+q]]
+    .concat(a.url&&a.url.startsWith('https://')?[['Apple Music',a.url]]:[])
     .map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('');
   const t=$('tapa'); t.innerHTML=vinilo(false);
-  const img=new Image(); img.alt='Tapa de '+a.title; img.onload=()=>{t.innerHTML='';t.appendChild(img)}; img.src=tapaUrl(a.id,500);
+  const img=new Image(); img.alt='Tapa de '+a.title; img.onload=()=>{t.innerHTML='';t.appendChild(img)}; img.src=tapaUrl(a,600);
 }
 let hist=[], cuantos=30;
 function pintarHist(){
   const h=hist.filter(x=>x.dia!==hoyStr());
-  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a.id,250))}" onerror="this.remove()"></div><div><a href="https://musicbrainz.org/release-group/${esc(x.a.id)}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
+  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
   $('mas').hidden=h.length<=cuantos;
 }
 $('mas').addEventListener('click',()=>{cuantos+=30;pintarHist()});
@@ -245,13 +225,10 @@ $('volver').addEventListener('click',()=>{if(delDia)mostrar(delDia,tipoHoy(delDi
 let encontrados=[];
 $('buscar').addEventListener('submit',async e=>{
   e.preventDefault(); const t=$('q').value.trim(); if(!t)return;
-  const l=t.replace(/[+\-&|!(){}\[\]^"~*?:\\\/]/g,' ');
   $('res').innerHTML='<li><span class="m">Buscando…</span></li>';
   try{
-    let r;
-    try{r=await mb({query:`(releasegroup:(${l}) OR artist:(${l})) AND primarytype:album`,limit:12})}
-    catch(err){if(err.status!==400)throw err; r=await mb({query:l,limit:12})}
-    encontrados=(r['release-groups']||[]).map(g=>aDisco(g,true));
+    const r=(await itunes(t,25)).filter(x=>!/(- single)$/i.test(x.collectionName));
+    encontrados=r.map(x=>aDisco(x,true));
     $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><button type="button" data-i="${i}">Elegir</button></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
   }catch(err){$('res').innerHTML=`<li><span class="m">${esc(err.message)}</span></li>`}
 });
