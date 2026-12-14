@@ -120,10 +120,15 @@ const ARCHIVO='historial.json';
 
 let last=0;
 async function mb(params){
-  const w=1100-(Date.now()-last); if(w>0) await sleep(w); last=Date.now();
-  const r=await fetch(API+'?'+new URLSearchParams({...params,fmt:'json'}),{headers:{Accept:'application/json'}});
-  if(!r.ok) throw new Error('MusicBrainz respondió '+r.status);
-  return r.json();
+  for(let i=0;;i++){
+    const w=1100*(i+1)-(Date.now()-last); if(w>0) await sleep(w); last=Date.now();
+    let r;
+    try{r=await fetch(API+'?'+new URLSearchParams({...params,fmt:'json'}),{headers:{Accept:'application/json'}})}
+    catch(e){if(i<2)continue;throw new Error('No se pudo conectar con MusicBrainz. Si abriste el archivo desde una vista previa (la de Claude o la de archivos del celu), abrilo en el navegador o desde tu página de GitHub.')}
+    if(r.ok) return r.json();
+    if((r.status===503||r.status===429)&&i<3) continue;
+    const er=new Error('MusicBrainz respondió '+r.status+'. Probá de nuevo en un rato.'); er.status=r.status; throw er;
+  }
 }
 function rng(seed){let h=1779033703^seed.length;for(let i=0;i<seed.length;i++){h=Math.imul(h^seed.charCodeAt(i),3432918353);h=h<<13|h>>>19}
   let a=h>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -131,18 +136,35 @@ function aDisco(g,mio){return{id:g.id,title:g.title,
   artist:(g['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join('')||'Artista desconocido',
   date:g['first-release-date']||'',tags:(g.tags||[]).sort((a,b)=>b.count-a.count).slice(0,3).map(t=>t.name),mio:!!mio}}
 
-async function azar(rand){
+const GENEROS=['rock','pop','jazz','soul','funk','folk','blues','electronic','hip hop','punk','reggae','metal','country','ambient','indie rock','psychedelic rock','bossa nova','tango','cumbia','salsa','latin','singer-songwriter','r&b','disco','house','techno','post-punk','new wave','shoegaze','classical','gospel','afrobeat','dream pop','folk rock','hard rock','progressive rock','alternative rock','trip hop','experimental','world'];
+function consultas(rand){
   const anioMax=new Date().getFullYear()-1;
-  for(let i=0;i<5;i++){
-    const y=1950+Math.floor(rand()*(anioMax-1950+1));
-    const query=`primarytype:album AND status:official AND firstreleasedate:[${y} TO ${y}-12-31]`;
-    estado(`Revolviendo las bateas de ${y}…`);
-    const c=await mb({query,limit:1}); const total=c.count||0; if(!total) continue;
-    const r=await mb({query,limit:25,offset:Math.floor(rand()*Math.min(total-1,9900))});
-    const cands=(r['release-groups']||[]).filter(g=>!(g['secondary-types']||[]).length);
-    if(cands.length) return aDisco(cands[Math.floor(rand()*cands.length)]);
+  const y=1955+Math.floor(rand()*(anioMax-1955+1));
+  const g=GENEROS[Math.floor(rand()*GENEROS.length)];
+  return [
+    [`primarytype:album AND firstreleasedate:[${y}-01-01 TO ${y}-12-31]`,`de ${y}`],
+    [`primarytype:album AND firstreleasedate:${y}*`,`de ${y}`],
+    [`primarytype:album AND tag:"${g}"`,`de ${g}`],
+    [`type:album AND tag:${g.split(' ')[0]}`,`de ${g}`]
+  ];
+}
+async function azar(rand){
+  let ultimo=null;
+  for(let ronda=0;ronda<3;ronda++){
+    for(const [query,txt] of consultas(rand)){
+      try{
+        estado(`Revolviendo las bateas ${txt}…`);
+        const c=await mb({query,limit:1}); const total=c.count||0; if(!total) continue;
+        let r;
+        try{r=await mb({query,limit:25,offset:Math.floor(rand()*Math.min(total-1,2000))})}
+        catch(e){if(e.status!==400)throw e; r=await mb({query,limit:25})}
+        const cands=(r['release-groups']||[]).filter(g=>!(g['secondary-types']||[]).length);
+        if(cands.length) return aDisco(cands[Math.floor(rand()*cands.length)]);
+        break;
+      }catch(e){ultimo=e; if(e.status!==400) throw e}
+    }
   }
-  throw new Error('No encontré un álbum, probá de nuevo.');
+  throw ultimo||new Error('No encontré un álbum, probá de nuevo.');
 }
 
 /* ---------- GitHub (solo Lulu escribe) ---------- */
@@ -207,11 +229,11 @@ async function iniciar(){
   try{ocupado=true;$('otro').disabled=true;
     delDia=await azar(rng('disco-'+dia)); mostrar(delDia,'Disco de hoy'); estado('');
     if(token&&OWNER) await guardarDia(dia,delDia);
-  }catch(e){$('titulo').textContent='Sin conexión al catálogo';estado(e.message)}
+  }catch(e){$('titulo').textContent='Sin conexión al catálogo';estado(e.message+' Tocá “Dame otro al azar” para reintentar.')}
   finally{ocupado=false;$('otro').disabled=false}
 }
 $('otro').addEventListener('click',async()=>{
-  if(ocupado)return; ocupado=true;$('otro').disabled=true;$('tapa').innerHTML=vinilo(true);
+  if(ocupado)return; if(!delDia){iniciar();return} ocupado=true;$('otro').disabled=true;$('tapa').innerHTML=vinilo(true);
   try{mostrar(await azar(Math.random),'Sorpresa extra');estado('')}catch(e){estado(e.message)}
   finally{ocupado=false;$('otro').disabled=false}
 });
@@ -223,7 +245,9 @@ $('buscar').addEventListener('submit',async e=>{
   const l=t.replace(/[+\-&|!(){}\[\]^"~*?:\\\/]/g,' ');
   $('res').innerHTML='<li><span class="m">Buscando…</span></li>';
   try{
-    const r=await mb({query:`(releasegroup:(${l}) OR artist:(${l})) AND primarytype:album`,limit:12});
+    let r;
+    try{r=await mb({query:`(releasegroup:(${l}) OR artist:(${l})) AND primarytype:album`,limit:12})}
+    catch(err){if(err.status!==400)throw err; r=await mb({query:l,limit:12})}
     encontrados=(r['release-groups']||[]).map(g=>aDisco(g,true));
     $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><button type="button" data-i="${i}">Elegir</button></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
   }catch(err){$('res').innerHTML=`<li><span class="m">${esc(err.message)}</span></li>`}
