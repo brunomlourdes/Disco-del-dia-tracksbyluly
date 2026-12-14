@@ -130,6 +130,162 @@ async function itunes(term,limit){
   const d=await jsonp('https://itunes.apple.com/search?'+new URLSearchParams({term,media:'music',entity:'album',limit:String(limit||200)}));
   return (d.results||[]).filter(x=>x.collectionId&&x.collectionName);
 }
+async function deezer(term,limit){
+  const d=await jsonp('https://api.deezer.com/search/album?'+new URLSearchParams({q:term,limit:String(limit||100),output:'jsonp'}));
+  return (d.data||[]).filter(x=>x.id&&x.title).map(x=>({collectionId:'dz'+x.id,collectionName:x.title,artistName:x.artist?.name,
+    trackCount:x.nb_tracks,artworkUrl100:x.cover_xl||x.cover_big||'',collectionViewUrl:x.link||'',recordType:x.record_type}));
+}
+async function catalogo(term,limit){
+  let err;
+  try{const r=await itunes(term,limit); if(r.length) return r}catch(e){err=e}
+  try{return await deezer(term,Math.min(limit||100,100))}catch(e){err=err||e}
+  throw err;
+}
+const CLASICOS=`The Beatles|Abbey Road|1969
+The Beatles|Revolver|1966
+Pink Floyd|The Dark Side of the Moon|1973
+Pink Floyd|Wish You Were Here|1975
+Led Zeppelin|Led Zeppelin IV|1971
+The Rolling Stones|Exile on Main St.|1972
+Bob Dylan|Highway 61 Revisited|1965
+Bob Dylan|Blood on the Tracks|1975
+Marvin Gaye|What's Going On|1971
+Stevie Wonder|Songs in the Key of Life|1976
+Miles Davis|Kind of Blue|1959
+John Coltrane|A Love Supreme|1965
+Nina Simone|I Put a Spell on You|1965
+The Beach Boys|Pet Sounds|1966
+The Velvet Underground|The Velvet Underground & Nico|1967
+Jimi Hendrix Experience|Are You Experienced|1967
+David Bowie|The Rise and Fall of Ziggy Stardust and the Spiders from Mars|1972
+David Bowie|Low|1977
+Fleetwood Mac|Rumours|1977
+Joni Mitchell|Blue|1971
+Carole King|Tapestry|1971
+Michael Jackson|Thriller|1982
+Prince|Purple Rain|1984
+Talking Heads|Remain in Light|1980
+Joy Division|Unknown Pleasures|1979
+The Clash|London Calling|1979
+Ramones|Ramones|1976
+The Smiths|The Queen Is Dead|1986
+U2|The Joshua Tree|1987
+Nirvana|Nevermind|1991
+Radiohead|OK Computer|1997
+Radiohead|Kid A|2000
+Massive Attack|Mezzanine|1998
+Portishead|Dummy|1994
+Björk|Homogenic|1997
+Daft Punk|Discovery|2001
+The Strokes|Is This It|2001
+Arcade Fire|Funeral|2004
+Amy Winehouse|Back to Black|2006
+Kanye West|My Beautiful Dark Twisted Fantasy|2010
+Kendrick Lamar|To Pimp a Butterfly|2015
+Frank Ocean|Blonde|2016
+Lauryn Hill|The Miseducation of Lauryn Hill|1998
+Nas|Illmatic|1994
+A Tribe Called Quest|The Low End Theory|1991
+Public Enemy|It Takes a Nation of Millions to Hold Us Back|1988
+Beastie Boys|Paul's Boutique|1989
+OutKast|Aquemini|1998
+D'Angelo|Voodoo|2000
+Erykah Badu|Baduizm|1997
+Aretha Franklin|I Never Loved a Man the Way I Love You|1967
+Otis Redding|Otis Blue|1965
+Al Green|Let's Stay Together|1972
+Curtis Mayfield|Super Fly|1972
+Sly & the Family Stone|There's a Riot Goin' On|1971
+Fela Kuti|Zombie|1977
+Bob Marley & The Wailers|Exodus|1977
+Caetano Veloso|Transa|1972
+Jorge Ben|A Tábua de Esmeralda|1974
+Milton Nascimento & Lô Borges|Clube da Esquina|1972
+João Gilberto|Chega de Saudade|1959
+Stan Getz & João Gilberto|Getz/Gilberto|1964
+Os Mutantes|Os Mutantes|1968
+Tom Zé|Estudando o Samba|1976
+Charly García|Clics Modernos|1983
+Charly García|Yendo de la Cama al Living|1982
+Serú Girán|La Grasa de las Capitales|1979
+Sui Generis|Confesiones de Invierno|1973
+Spinetta|Artaud|1973
+Almendra|Almendra|1969
+Soda Stereo|Canción Animal|1990
+Soda Stereo|Signos|1986
+Los Redondos|Oktubre|1986
+Fito Páez|El Amor Después del Amor|1992
+Virus|Locura|1985
+Los Fabulosos Cadillacs|Vasos Vacíos|1993
+Divididos|La Era de la Boludez|1993
+Gustavo Cerati|Bocanada|1999
+Babasónicos|Jessico|2001
+Andrés Calamaro|Honestidad Brutal|1999
+Mercedes Sosa|Mujeres Argentinas|1969
+Astor Piazzolla|Libertango|1974
+Café Tacvba|Re|1994
+Los Prisioneros|La Voz de los '80|1984
+Caifanes|El Silencio|1992
+Víctor Jara|El Derecho de Vivir en Paz|1971
+Violeta Parra|Las Últimas Composiciones|1966
+Rubén Blades & Willie Colón|Siembra|1978
+Buena Vista Social Club|Buena Vista Social Club|1997
+Rosalía|El Mal Querer|2018
+Bad Bunny|Un Verano Sin Ti|2022
+Natalia Lafourcade|Hasta la Raíz|2015
+Kraftwerk|Trans-Europe Express|1977
+Brian Eno|Ambient 1: Music for Airports|1978
+Aphex Twin|Selected Ambient Works 85–92|1992
+Boards of Canada|Music Has the Right to Children|1998
+My Bloody Valentine|Loveless|1991
+Pixies|Doolittle|1989
+Sonic Youth|Daydream Nation|1988
+R.E.M.|Murmur|1983
+The Cure|Disintegration|1989
+Depeche Mode|Violator|1990
+New Order|Power, Corruption & Lies|1983
+Cocteau Twins|Heaven or Las Vegas|1990
+Beach House|Teen Dream|2010
+Tame Impala|Currents|2015
+LCD Soundsystem|Sound of Silver|2007
+The Cure|Pornography|1982
+Leonard Cohen|Songs of Leonard Cohen|1967
+Nick Drake|Pink Moon|1972
+Van Morrison|Astral Weeks|1968
+Neil Young|After the Gold Rush|1970
+Simon & Garfunkel|Bridge over Troubled Water|1970
+Elton John|Goodbye Yellow Brick Road|1973
+Queen|A Night at the Opera|1975
+The Who|Who's Next|1971
+The Doors|The Doors|1967
+Patti Smith|Horses|1975
+Television|Marquee Moon|1977
+Kate Bush|Hounds of Love|1985
+Sade|Diamond Life|1984
+Whitney Houston|Whitney Houston|1985
+Madonna|Like a Prayer|1989
+Janet Jackson|Rhythm Nation 1814|1989
+Beyoncé|Lemonade|2016
+Lana Del Rey|Norman Fucking Rockwell!|2019
+Taylor Swift|Folklore|2020
+SZA|SOS|2022
+Billie Eilish|When We All Fall Asleep, Where Do We Go?|2019
+Fiona Apple|Fetch the Bolt Cutters|2020
+Sufjan Stevens|Carrie & Lowell|2015
+Bon Iver|For Emma, Forever Ago|2007
+The xx|xx|2009
+Gorillaz|Demon Days|2005
+The White Stripes|Elephant|2003
+Arctic Monkeys|AM|2013
+Bill Evans Trio|Sunday at the Village Vanguard|1961
+Thelonious Monk|Brilliant Corners|1957
+Charles Mingus|Mingus Ah Um|1959
+Dave Brubeck Quartet|Time Out|1959
+Herbie Hancock|Head Hunters|1973
+Ella Fitzgerald & Louis Armstrong|Ella and Louis|1956
+Billie Holiday|Lady in Satin|1958
+Johnny Cash|At Folsom Prison|1968
+Dolly Parton|Jolene|1974`.split('\n').map((l,i)=>{const [artist,title,y]=l.split('|');return{id:'c'+i,title,artist,date:y,tags:[],cover:'',url:'',mio:false}});
 function aDisco(x,mio){return{id:String(x.collectionId),title:x.collectionName,artist:x.artistName||'Artista desconocido',
   date:(x.releaseDate||'').slice(0,10),tags:x.primaryGenreName?[x.primaryGenreName]:[],
   cover:x.artworkUrl100||'',url:x.collectionViewUrl||'',mio:!!mio}}
@@ -142,7 +298,9 @@ async function azar(rand){
   for(let i=0;i<4;i++){
     const term=PALABRAS[Math.floor(rand()*PALABRAS.length)];
     estado(`Revolviendo las bateas: “${term}”…`);
-    const lista=(await itunes(term,200)).filter(x=>!malo(x));
+    let lista;
+    try{lista=(await catalogo(term,200)).filter(x=>!malo(x)&&(!x.recordType||x.recordType==='album'))}
+    catch(e){estado('');return {...CLASICOS[Math.floor(rand()*CLASICOS.length)],offline:true}}
     if(lista.length) return aDisco(lista[Math.floor(rand()*lista.length)]);
     await sleep(800);
   }
@@ -210,14 +368,14 @@ async function iniciar(){
   const ya=hist.find(x=>x.dia===dia);
   if(ya){delDia=ya.a;mostrar(ya.a,tipoHoy(ya.a));estado('');return}
   try{ocupado=true;$('otro').disabled=true;
-    delDia=await azar(rng('disco-'+dia)); mostrar(delDia,'Disco de hoy'); estado('');
+    delDia=await azar(rng('disco-'+dia)); mostrar(delDia,'Disco de hoy'); estado(delDia.offline?'No pude conectarme con Apple ni con Deezer, así que este salió de la lista de clásicos.':'');
     if(token&&OWNER) await guardarDia(dia,delDia);
   }catch(e){$('titulo').textContent='Sin conexión al catálogo';estado(e.message+' Tocá “Dame otro al azar” para reintentar.')}
   finally{ocupado=false;$('otro').disabled=false}
 }
 $('otro').addEventListener('click',async()=>{
   if(ocupado)return; if(!delDia){iniciar();return} ocupado=true;$('otro').disabled=true;$('tapa').innerHTML=vinilo(true);
-  try{mostrar(await azar(Math.random),'Sorpresa extra');estado('')}catch(e){estado(e.message)}
+  try{const a=await azar(Math.random);mostrar(a,'Sorpresa extra');estado(a.offline?'Sin conexión con los catálogos: salió de la lista de clásicos.':'')}catch(e){estado(e.message)}
   finally{ocupado=false;$('otro').disabled=false}
 });
 $('volver').addEventListener('click',()=>{if(delDia)mostrar(delDia,tipoHoy(delDia))});
@@ -227,7 +385,7 @@ $('buscar').addEventListener('submit',async e=>{
   e.preventDefault(); const t=$('q').value.trim(); if(!t)return;
   $('res').innerHTML='<li><span class="m">Buscando…</span></li>';
   try{
-    const r=(await itunes(t,25)).filter(x=>!/(- single)$/i.test(x.collectionName));
+    const r=(await catalogo(t,25)).filter(x=>!/(- single)$/i.test(x.collectionName));
     encontrados=r.map(x=>aDisco(x,true));
     $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><button type="button" data-i="${i}">Elegir</button></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
   }catch(err){$('res').innerHTML=`<li><span class="m">${esc(err.message)}</span></li>`}
