@@ -344,7 +344,8 @@ function mostrar(a,tipo){
   $('meta').textContent=[a.date?.slice(0,4),...(a.tags||[])].filter(Boolean).join(' · ');
   const q=encodeURIComponent(a.artist+' '+a.title);
   $('links').innerHTML=[['Spotify','https://open.spotify.com/search/'+q],['YouTube','https://www.youtube.com/results?search_query='+q+'+full+album'],['Bandcamp','https://bandcamp.com/search?q='+q]]
-    .concat(a.url&&a.url.startsWith('https://')?[['Apple Music',a.url]]:[])
+    .concat([['Apple Music',a.url&&/^https:\/\/(music|itunes)\.apple\.com\//.test(a.url)?a.url:'https://music.apple.com/search?term='+q]])
+    .concat(a.url&&/^https:\/\/(www\.)?deezer\.com\//.test(a.url)?[['Deezer',a.url]]:[])
     .map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('');
   const t=$('tapa'); t.innerHTML=vinilo(false);
   const img=new Image(); img.alt='Tapa de '+a.title; img.onload=()=>{t.innerHTML='';t.appendChild(img)}; img.src=tapaUrl(a,600);
