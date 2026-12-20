@@ -45,6 +45,17 @@ header h1{font-size:clamp(32px,7vw,52px)}
 #res li span{overflow-wrap:anywhere}
 .m{color:var(--mut)}
 #res button{flex:none}
+#res .bs{display:flex;gap:8px;flex:none}
+#res .bs button{padding:0 14px}
+#pista{color:var(--acc)!important;font-weight:600}
+#exlist{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+#exlist li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+#exlist .th{width:96px;height:96px;border-radius:4px;overflow:hidden;background:var(--bg)}
+#exlist .th img{width:100%;height:100%;object-fit:cover;display:block}
+#exlist h3{margin:0;font:600 19px/1.2 Archivo,sans-serif;overflow-wrap:anywhere}
+#exlist .links{margin:8px 0 0;gap:8px}
+#exlist .links a,#exlist .q{min-height:36px;padding:0 12px;font-size:14px}
+#exlist .q{border-width:1px;margin-top:8px}
 #lista{list-style:none;margin:0;padding:0}
 #lista li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 #lista .th{width:56px;height:56px;border-radius:4px;background:var(--card);overflow:hidden}
@@ -79,11 +90,28 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   </div>
 </section>
 
+<section class="sec" id="extras" hidden>
+  <h2>También hoy</h2>
+  <ul id="exlist"></ul>
+</section>
+
 <section class="sec" id="panel" hidden>
-  <h2>Elegí el disco de hoy</h2>
-  <p>Solo vos ves esta parte. Lo que elijas se publica para todos en un minuto, más o menos.</p>
+  <h2>Elegí los discos de hoy</h2>
+  <p>Solo vos ves esta parte. <b>Elegir</b> cambia el disco principal; <b>+ Sumar</b> agrega otro para el mismo día. Se publica para todos en un minuto, más o menos.</p>
+  <p id="pista" hidden></p>
+  <div class="fila" style="margin-bottom:12px"><button type="button" id="sumarAzar">+ Sumar uno al azar</button></div>
   <form class="fila" id="buscar"><input id="q" type="search" placeholder="Artista o nombre del disco" aria-label="Buscar disco" autocomplete="off"><button class="p" type="submit">Buscar</button></form>
   <ul id="res"></ul>
+  <details id="manual" style="margin-top:16px">
+    <summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">¿No aparece? Agregalo a mano</summary>
+    <form id="fManual" style="display:grid;gap:10px;margin-top:8px">
+      <input id="mTit" placeholder="Nombre del disco" aria-label="Nombre del disco" required>
+      <input id="mArt" placeholder="Artista" aria-label="Artista" required>
+      <input id="mAnio" placeholder="Año (opcional)" aria-label="Año" inputmode="numeric">
+      <input id="mLink" placeholder="Link para escucharlo (opcional, ej. de Spotify)" aria-label="Link" type="url">
+      <div class="fila"><button class="p" type="submit" data-m="p">Elegir como disco de hoy</button><button type="submit" data-m="x">+ Sumar</button></div>
+    </form>
+  </details>
 </section>
 
 <section class="sec" id="login" hidden>
@@ -126,8 +154,13 @@ function jsonp(url){return new Promise((res,rej)=>{
   s.onerror=()=>{fin();rej(new Error('No se pudo conectar con el catálogo de Apple.'))};
   s.src=url+'&callback='+cb; document.head.appendChild(s);
 })}
-async function itunes(term,limit){
-  const d=await jsonp('https://itunes.apple.com/search?'+new URLSearchParams({term,media:'music',entity:'album',limit:String(limit||200)}));
+async function apple(path,params){
+  const url='https://itunes.apple.com/'+path+'?'+new URLSearchParams(params);
+  try{const r=await fetch(url);if(r.ok){const j=await r.json();if(Array.isArray(j.results))return j}}catch{}
+  return jsonp(url);
+}
+async function itunes(term,limit,pais){
+  const d=await apple('search',{term,media:'music',entity:'album',limit:String(limit||200),country:pais||'AR'});
   return (d.results||[]).filter(x=>x.collectionId&&x.collectionName);
 }
 async function deezer(term,limit){
@@ -140,6 +173,17 @@ async function catalogo(term,limit){
   try{const r=await itunes(term,limit); if(r.length) return r}catch(e){err=e}
   try{return await deezer(term,Math.min(limit||100,100))}catch(e){err=err||e}
   throw err;
+}
+async function buscarTodo(t){
+  const PAISES=['AR','US','MX','ES','BR','CL','GB','FR','DE','JP'];
+  const rs=await Promise.allSettled([...PAISES.map((p,i)=>itunes(t,i?25:50,p)),deezer(t,50)]);
+  if(rs.every(r=>r.status==='rejected')) throw rs[0].reason;
+  const vistos=new Set(), out=[];
+  for(const x of rs.flatMap(r=>r.value||[])){
+    const k=(x.collectionName+'|'+x.artistName).toLowerCase().replace(/\s*\(.*?\)|\s*\[.*?\]/g,'').trim();
+    if(!vistos.has(k)){vistos.add(k);out.push(x)}
+  }
+  return out;
 }
 const CLASICOS=`The Beatles|Abbey Road|1969
 The Beatles|Revolver|1966
@@ -325,35 +369,72 @@ async function leerHist(){
   const r=await fetch(ARCHIVO+'?t='+Date.now(),{cache:'no-store'});
   return r.ok?r.json():[];
 }
-async function guardarDia(dia,a){
-  const h=(await leerHist()).filter(x=>x.dia!==dia);
-  h.unshift({dia,a}); h.sort((x,y)=>y.dia.localeCompare(x.dia));
-  const body={message:`Disco del ${dia}: ${a.artist} – ${a.title}`,content:b64e(JSON.stringify(h,null,1))};
+async function duracion(a){
+  try{
+    if(/^dz\d+$/.test(a.id)){const d=await jsonp('https://api.deezer.com/album/'+a.id.slice(2)+'?output=jsonp');return d.duration?Math.round(d.duration/60):null}
+    if(/^\d+$/.test(a.id)){const d=await apple('lookup',{id:a.id,entity:'song',country:'AR'});const ms=(d.results||[]).filter(x=>x.wrapperType==='track').reduce((t,x)=>t+(x.trackTimeMillis||0),0);return ms?Math.round(ms/60000):null}
+  }catch{}
+  return null;
+}
+async function conDuracion(a){if(a&&a.min==null){const m=await duracion(a);if(m)a.min=m}return a}
+async function editarDia(dia,cambio,msg){
+  const h=await leerHist(); let e=h.find(x=>x.dia===dia);
+  if(!e){e={dia};h.push(e)}
+  cambio(e); h.sort((x,y)=>y.dia.localeCompare(x.dia));
+  const body={message:msg,content:b64e(JSON.stringify(h,null,1))};
   if(sha) body.sha=sha;
   const r=await gh(ARCHIVO,{method:'PUT',body:JSON.stringify(body)});
   if(!r.ok) throw new Error('No se pudo guardar ('+r.status+')');
-  sha=(await r.json()).content.sha; hist=h; pintarHist();
+  sha=(await r.json()).content.sha; hist=h; pintarHist(); pintarExtras();
 }
-
+async function sumarDisco(a){
+  await conDuracion(a);
+  await editarDia(hoyStr(),e=>{if(!e.a&&delDia)e.a=delDia;e.extra=(e.extra||[]).filter(x=>x.id!==a.id);if(e.a?.id!==a.id)e.extra.push(a)},`Disco extra del ${hoyStr()}: ${a.artist} – ${a.title}`);
+}
+async function guardarDia(dia,a){
+  await conDuracion(a);
+  return editarDia(dia,e=>{e.a=a;if(e.extra)e.extra=e.extra.filter(x=>x.id!==a.id)},`Disco del ${dia}: ${a.artist} – ${a.title}`);
+}
 /* ---------- Pantalla ---------- */
 function vinilo(spin){return `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="var(--card)"/><g class="${spin?'spin':''}"><circle cx="50" cy="50" r="40" fill="#1a1714"/><circle cx="50" cy="50" r="30" fill="none" stroke="#333" stroke-width=".6"/><circle cx="50" cy="50" r="22" fill="none" stroke="#333" stroke-width=".6"/><circle cx="50" cy="50" r="13" fill="#e2462b"/><circle cx="50" cy="50" r="1.6" fill="var(--card)"/></g></svg>`}
 function estado(t){$('estado').textContent=t||''}
+const metaDe=a=>[a.date?.slice(0,4),a.min?a.min+' min':'',...(a.tags||[])].filter(Boolean).join(' · ');
+function linksDe(a,todos){
+  const q=encodeURIComponent(a.artist+' '+a.title);
+  return [['Spotify','https://open.spotify.com/search/'+q],
+    ['Apple Music',a.url&&/^https:\/\/(music|itunes)\.apple\.com\//.test(a.url)?a.url:'https://music.apple.com/search?term='+q],
+    ['YouTube','https://www.youtube.com/results?search_query='+q+'+full+album']]
+    .concat(todos?[['Bandcamp','https://bandcamp.com/search?q='+q]]:[])
+    .concat(a.url&&/^https:\/\/(www\.)?deezer\.com\//.test(a.url)?[['Deezer',a.url]]:[])
+    .concat(a.url&&/^https:\/\//.test(a.url)&&!/(apple|deezer)\.com\//.test(a.url)?[['Escuchar',a.url]]:[])
+    .map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('');
+}
+function pintarExtras(){
+  const e=hist.find(x=>x.dia===hoyStr()), ex=(e&&e.extra)||[];
+  $('extras').hidden=!ex.length;
+  $('exlist').innerHTML=ex.map((a,i)=>`<li><div class="th"><img alt="" src="${esc(tapaUrl(a,200))}" onerror="this.remove()"></div><div><h3>${esc(a.title)}</h3><div>${esc(a.artist)}</div><div class="m">${esc(metaDe(a))}</div><div class="links">${linksDe(a,false)}</div>${token?`<button class="q" type="button" data-quitar="${i}">Quitar</button>`:''}</div></li>`).join('');
+  pista();
+}
+function pista(){
+  const p=$('pista'); if(!p)return;
+  const e=hist.find(x=>x.dia===hoyStr()), total=[delDia,...((e&&e.extra)||[])].reduce((t,a)=>t+(a?.min||0),0);
+  const hayMin=delDia&&delDia.min;
+  p.hidden=!(token&&hayMin);
+  if(hayMin) p.textContent=total<35?`Hoy suman ${total} min: te da para agregar otro disco.`:`Hoy suman ${total} min de música.`;
+}
 function mostrar(a,tipo){
   $('tipo').textContent=tipo; $('volver').hidden=tipo!=='Sorpresa extra';
   $('titulo').textContent=a.title; $('artista').textContent=a.artist;
-  $('meta').textContent=[a.date?.slice(0,4),...(a.tags||[])].filter(Boolean).join(' · ');
-  const q=encodeURIComponent(a.artist+' '+a.title);
-  $('links').innerHTML=[['Spotify','https://open.spotify.com/search/'+q],['YouTube','https://www.youtube.com/results?search_query='+q+'+full+album'],['Bandcamp','https://bandcamp.com/search?q='+q]]
-    .concat([['Apple Music',a.url&&/^https:\/\/(music|itunes)\.apple\.com\//.test(a.url)?a.url:'https://music.apple.com/search?term='+q]])
-    .concat(a.url&&/^https:\/\/(www\.)?deezer\.com\//.test(a.url)?[['Deezer',a.url]]:[])
-    .map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('');
+  $('meta').textContent=metaDe(a);
+  $('links').innerHTML=linksDe(a,true);
+  if(a.min==null&&!a.offline){const yo=a;duracion(a).then(m=>{if(m&&yo.min==null){yo.min=m;if($('titulo').textContent===yo.title)$('meta').textContent=metaDe(yo);pista()}})}
   const t=$('tapa'); t.innerHTML=vinilo(false);
   const img=new Image(); img.alt='Tapa de '+a.title; img.onload=()=>{t.innerHTML='';t.appendChild(img)}; img.src=tapaUrl(a,600);
 }
 let hist=[], cuantos=30;
 function pintarHist(){
-  const h=hist.filter(x=>x.dia!==hoyStr());
-  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
+  const h=hist.filter(x=>x.dia!==hoyStr()&&x.a);
+  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}${(x.extra||[]).map(b=>` <span class="m">+</span> <a href="https://open.spotify.com/search/${esc(encodeURIComponent(b.artist+' '+b.title))}" target="_blank" rel="noopener"><b>${esc(b.title)}</b></a> — ${esc(b.artist)}`).join('')}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
   $('mas').hidden=h.length<=cuantos;
 }
 $('mas').addEventListener('click',()=>{cuantos+=30;pintarHist()});
@@ -367,7 +448,8 @@ async function iniciar(){
   try{hist=await leerHist()}catch(e){hist=[];estado(e.message)}
   pintarHist();
   const ya=hist.find(x=>x.dia===dia);
-  if(ya){delDia=ya.a;mostrar(ya.a,tipoHoy(ya.a));estado('');return}
+  pintarExtras();
+  if(ya&&ya.a){delDia=ya.a;mostrar(ya.a,tipoHoy(ya.a));estado('');pista();return}
   try{ocupado=true;$('otro').disabled=true;
     delDia=await azar(rng('disco-'+dia)); mostrar(delDia,'Disco de hoy'); estado(delDia.offline?'No pude conectarme con Apple ni con Deezer, así que este salió de la lista de clásicos.':'');
     if(token&&OWNER) await guardarDia(dia,delDia);
@@ -386,21 +468,51 @@ $('buscar').addEventListener('submit',async e=>{
   e.preventDefault(); const t=$('q').value.trim(); if(!t)return;
   $('res').innerHTML='<li><span class="m">Buscando…</span></li>';
   try{
-    const r=(await catalogo(t,25)).filter(x=>!/(- single)$/i.test(x.collectionName));
+    const r=await buscarTodo(t);
     encontrados=r.map(x=>aDisco(x,true));
-    $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><button type="button" data-i="${i}">Elegir</button></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
+    $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><span class="bs"><button type="button" data-i="${i}" data-m="p">Elegir</button><button type="button" data-i="${i}" data-m="x">+ Sumar</button></span></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
   }catch(err){$('res').innerHTML=`<li><span class="m">${esc(err.message)}</span></li>`}
 });
 $('res').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-i]'); if(!b)return;
   const a=encontrados[+b.dataset.i]; if(!a)return;
+  const extra=b.dataset.m==='x', txt=b.textContent;
   b.disabled=true; b.textContent='Guardando…';
-  try{await guardarDia(hoyStr(),a); delDia=a; mostrar(a,tipoHoy(a)); $('res').innerHTML=''; $('q').value=''; estado('¡Listo! Ya es el disco de hoy.'); window.scrollTo({top:0,behavior:'smooth'})}
-  catch(err){b.disabled=false;b.textContent='Elegir';estado(err.message)}
+  try{
+    if(extra){await sumarDisco(a); $('res').innerHTML=''; $('q').value=''; estado('¡Sumado! Está en “También hoy”.'); $('extras').scrollIntoView({behavior:'smooth'})}
+    else{await guardarDia(hoyStr(),a); delDia=a; mostrar(a,tipoHoy(a)); $('res').innerHTML=''; $('q').value=''; estado('¡Listo! Ya es el disco de hoy.'); window.scrollTo({top:0,behavior:'smooth'})}
+    pista();
+  }catch(err){b.disabled=false;b.textContent=txt;estado(err.message)}
+});
+$('fManual').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const extra=e.submitter&&e.submitter.dataset.m==='x';
+  const title=$('mTit').value.trim(), artist=$('mArt').value.trim(); if(!title||!artist)return;
+  const link=$('mLink').value.trim();
+  const a={id:'m'+Date.now(),title,artist,date:$('mAnio').value.trim(),tags:[],cover:'',url:/^https:\/\//.test(link)?link:'',mio:true};
+  const bs=[...e.target.querySelectorAll('button')]; bs.forEach(b=>b.disabled=true);
+  try{
+    if(extra){await sumarDisco(a);estado('¡Sumado! Está en “También hoy”.');$('extras').scrollIntoView({behavior:'smooth'})}
+    else{await guardarDia(hoyStr(),a);delDia=a;mostrar(a,tipoHoy(a));estado('¡Listo! Ya es el disco de hoy.');window.scrollTo({top:0,behavior:'smooth'})}
+    e.target.reset(); $('manual').open=false; pista();
+  }catch(err){estado(err.message)}
+  finally{bs.forEach(b=>b.disabled=false)}
+});
+$('sumarAzar').addEventListener('click',async e=>{
+  const b=e.currentTarget; if(ocupado)return; ocupado=true; b.disabled=true; b.textContent='Buscando…';
+  try{const a=await azar(Math.random); await sumarDisco(a); estado('¡Sumado uno al azar!'); $('extras').scrollIntoView({behavior:'smooth'})}
+  catch(err){estado(err.message)}
+  finally{ocupado=false;b.disabled=false;b.textContent='+ Sumar uno al azar'}
+});
+$('exlist').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-quitar]'); if(!b)return;
+  const i=+b.dataset.quitar; b.disabled=true; b.textContent='Quitando…';
+  try{await editarDia(hoyStr(),x=>{x.extra=(x.extra||[]).filter((_,j)=>j!==i)},`Quito un disco extra del ${hoyStr()}`)}
+  catch(err){b.disabled=false;b.textContent='Quitar';estado(err.message)}
 });
 
 $('soy').addEventListener('click',()=>{
-  if(token){token=null;ls.set('tbl:token',null);$('panel').hidden=true;$('soy').textContent='Soy Lulu';return}
+  if(token){token=null;ls.set('tbl:token',null);$('panel').hidden=true;$('soy').textContent='Soy Lulu';pintarExtras();return}
   $('login').hidden=!$('login').hidden; if(!$('login').hidden)$('tok').focus();
 });
 $('fLogin').addEventListener('submit',async e=>{
