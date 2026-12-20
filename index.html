@@ -177,6 +177,8 @@ async function catalogo(term,limit){
 async function buscarTodo(t){
   const PAISES=['AR','US','MX','ES','BR','CL','GB','FR','DE','JP'];
   const rs=await Promise.allSettled([...PAISES.map((p,i)=>itunes(t,i?25:50,p)),deezer(t,50)]);
+  const nAp=rs.slice(0,-1).reduce((t,r)=>t+(r.value||[]).length,0), okAp=rs.slice(0,-1).some(r=>r.status==='fulfilled'), dzR=rs[rs.length-1];
+  buscarTodo.info=`Apple: ${okAp?nAp+' resultados':'no respondió'} · Deezer: ${dzR.status==='fulfilled'?dzR.value.length+' resultados':'no respondió'}`;
   if(rs.every(r=>r.status==='rejected')) throw rs[0].reason;
   const vistos=new Set(), out=[];
   for(const x of rs.flatMap(r=>r.value||[])){
@@ -470,7 +472,8 @@ $('buscar').addEventListener('submit',async e=>{
   try{
     const r=await buscarTodo(t);
     encontrados=r.map(x=>aDisco(x,true));
-    $('res').innerHTML=encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><span class="bs"><button type="button" data-i="${i}" data-m="p">Elegir</button><button type="button" data-i="${i}" data-m="x">+ Sumar</button></span></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>';
+    const info=`<li><span class="m" style="font-size:13px">${esc(buscarTodo.info||'')}</span></li>`;
+    $('res').innerHTML=info+(encontrados.length?encontrados.map((a,i)=>`<li><span><b>${esc(a.title)}</b> — ${esc(a.artist)} <span class="m">${esc(a.date.slice(0,4))}</span></span><span class="bs"><button type="button" data-i="${i}" data-m="p">Elegir</button><button type="button" data-i="${i}" data-m="x">+ Sumar</button></span></li>`).join(''):'<li><span class="m">No encontré nada con eso.</span></li>');
   }catch(err){$('res').innerHTML=`<li><span class="m">${esc(err.message)}</span></li>`}
 });
 $('res').addEventListener('click',async e=>{
