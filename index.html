@@ -47,6 +47,10 @@ header h1{font-size:clamp(32px,7vw,52px)}
 #res button{flex:none}
 #res .bs{display:flex;gap:8px;flex:none}
 #res .bs button{padding:0 14px}
+#nota{font-size:18px;line-height:1.5;margin:0 0 20px;padding-left:14px;border-left:4px solid var(--acc);white-space:pre-wrap;overflow-wrap:anywhere}
+#notaTxt{width:100%;min-height:110px;font:16px/1.5 Archivo,sans-serif;padding:12px 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
+#lista .n{display:block;font-style:italic;color:var(--mut);font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.exn{margin:6px 0 0;font-style:italic;white-space:pre-wrap;overflow-wrap:anywhere}
 #pista{color:var(--acc)!important;font-weight:600}
 #exlist{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 #exlist li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;align-items:center;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:8px}
@@ -81,6 +85,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
     <h2 id="titulo">Cargando…</h2>
     <div id="artista"></div>
     <div id="meta"></div>
+    <p id="nota" hidden></p>
     <div class="links" id="links"></div>
     <div class="acciones">
       <button class="p" id="otro">Dame otro al azar</button>
@@ -99,6 +104,11 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <h2>Elegí los discos de hoy</h2>
   <p>Solo vos ves esta parte. <b>Elegir</b> cambia el disco principal; <b>+ Sumar</b> agrega otro para el mismo día. Se publica para todos en un minuto, más o menos.</p>
   <p id="pista" hidden></p>
+  <form id="fNota" style="display:grid;gap:10px;margin:4px 0 22px">
+    <label for="notaTxt" style="font-weight:600">Escribí algo sobre el disco de hoy</label>
+    <textarea id="notaTxt" maxlength="1500" placeholder="Por qué lo elegiste, qué tema no te podés perder, dónde lo escuchaste…"></textarea>
+    <div class="fila"><button class="p" type="submit">Guardar comentario</button></div>
+  </form>
   <div class="fila" style="margin-bottom:12px"><button type="button" id="sumarAzar">+ Sumar uno al azar</button></div>
   <form class="fila" id="buscar"><input id="q" type="search" placeholder="Artista o nombre del disco" aria-label="Buscar disco" autocomplete="off"><button class="p" type="submit">Buscar</button></form>
   <ul id="res"></ul>
@@ -131,7 +141,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <button id="mas" hidden>Ver más</button>
 </section>
 
-<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 7</span><button id="soy">Soy Lulu</button></footer>
+<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 9</span><button id="soy">Soy Lulu</button></footer>
 </main>
 
 <script>
@@ -427,7 +437,7 @@ function linksDe(a,todos){
 function pintarExtras(){
   const e=hist.find(x=>x.dia===hoyStr()), ex=(e&&e.extra)||[];
   $('extras').hidden=!ex.length;
-  $('exlist').innerHTML=ex.map((a,i)=>`<li><div class="th"><img alt="" src="${esc(tapaUrl(a,200))}" onerror="this.remove()"></div><div><h3>${esc(a.title)}</h3><div>${esc(a.artist)}</div><div class="m">${esc(metaDe(a))}</div><div class="links">${linksDe(a,false)}</div>${token?`<button class="q" type="button" data-quitar="${i}">Quitar</button>`:''}</div></li>`).join('');
+  $('exlist').innerHTML=ex.map((a,i)=>`<li><div class="th"><img alt="" src="${esc(tapaUrl(a,200))}" onerror="this.remove()"></div><div><h3>${esc(a.title)}</h3><div>${esc(a.artist)}</div><div class="m">${esc(metaDe(a))}</div>${a.nota?`<p class="exn">“${esc(a.nota)}”</p>`:''}<div class="links">${linksDe(a,false)}</div>${token?`<button class="q" type="button" data-quitar="${i}">Quitar</button>`:''}</div></li>`).join('');
   pista();
 }
 function pista(){
@@ -441,6 +451,8 @@ function mostrar(a,tipo){
   $('tipo').textContent=tipo; $('volver').hidden=tipo!=='Sorpresa extra';
   $('titulo').textContent=a.title; $('artista').textContent=a.artist;
   $('meta').textContent=metaDe(a);
+  $('nota').textContent=a.nota||''; $('nota').hidden=!a.nota;
+  if(tipo!=='Sorpresa extra'&&$('notaTxt')&&document.activeElement!==$('notaTxt')) $('notaTxt').value=a.nota||'';
   $('links').innerHTML=linksDe(a,true);
   if(a.min==null&&!a.offline){const yo=a;duracion(a).then(m=>{if(m&&yo.min==null){yo.min=m;if($('titulo').textContent===yo.title)$('meta').textContent=metaDe(yo);pista()}})}
   const t=$('tapa'); t.innerHTML=vinilo(false);
@@ -449,7 +461,7 @@ function mostrar(a,tipo){
 let hist=[], cuantos=30;
 function pintarHist(){
   const h=hist.filter(x=>x.dia!==hoyStr()&&x.a);
-  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}${(x.extra||[]).map(b=>` <span class="m">+</span> <a href="https://open.spotify.com/search/${esc(encodeURIComponent(b.artist+' '+b.title))}" target="_blank" rel="noopener"><b>${esc(b.title)}</b></a> — ${esc(b.artist)}`).join('')}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
+  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}${(x.extra||[]).map(b=>` <span class="m">+</span> <a href="https://open.spotify.com/search/${esc(encodeURIComponent(b.artist+' '+b.title))}" target="_blank" rel="noopener"><b>${esc(b.title)}</b></a> — ${esc(b.artist)}`).join('')}${x.a.nota?`<span class="n">“${esc(x.a.nota)}”</span>`:''}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
   $('mas').hidden=h.length<=cuantos;
 }
 $('mas').addEventListener('click',()=>{cuantos+=30;pintarHist()});
@@ -534,6 +546,17 @@ $('fManual').addEventListener('submit',async e=>{
     e.target.reset(); $('mPrev').hidden=true; $('manual').open=false; pista();
   }catch(err){estado(err.message)}
   finally{bs.forEach(b=>b.disabled=false)}
+});
+$('fNota').addEventListener('submit',async e=>{
+  e.preventDefault(); if(!delDia){estado('Primero tiene que haber un disco de hoy.');return}
+  const txt=$('notaTxt').value.trim(), b=e.target.querySelector('button');
+  b.disabled=true; b.textContent='Guardando…';
+  try{
+    await editarDia(hoyStr(),x=>{if(!x.a)x.a=delDia; if(txt)x.a.nota=txt; else delete x.a.nota},`Comentario del ${hoyStr()}`);
+    delDia=hist.find(x=>x.dia===hoyStr()).a; mostrar(delDia,tipoHoy(delDia));
+    estado(txt?'¡Comentario guardado!':'Comentario borrado.');
+  }catch(err){estado(err.message)}
+  finally{b.disabled=false;b.textContent='Guardar comentario'}
 });
 $('sumarAzar').addEventListener('click',async e=>{
   const b=e.currentTarget; if(ocupado)return; ocupado=true; b.disabled=true; b.textContent='Buscando…';
