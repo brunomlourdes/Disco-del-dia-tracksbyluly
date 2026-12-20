@@ -108,6 +108,10 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
       <input id="mTit" placeholder="Nombre del disco" aria-label="Nombre del disco" required>
       <input id="mArt" placeholder="Artista" aria-label="Artista" required>
       <input id="mAnio" placeholder="Año (opcional)" aria-label="Año" inputmode="numeric">
+      <label style="display:grid;gap:6px;font-weight:600">Tapa (opcional)
+        <input id="mTapa" type="file" accept="image/*" style="padding:10px 16px;border-radius:12px">
+      </label>
+      <img id="mPrev" alt="" hidden style="width:120px;height:120px;object-fit:cover;border-radius:6px">
       <input id="mLink" placeholder="Link para escucharlo (opcional, ej. de Spotify)" aria-label="Link" type="url">
       <div class="fila"><button class="p" type="submit" data-m="p">Elegir como disco de hoy</button><button type="submit" data-m="x">+ Sumar</button></div>
     </form>
@@ -138,7 +142,8 @@ const hoyStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMont
 const fmt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
-const tapaUrl=(a,px)=>a.cover?a.cover.replace(/\d+x\d+bb/,px+'x'+px+'bb'):'https://coverartarchive.org/release-group/'+encodeURIComponent(a.id)+'/front-'+(px>300?500:250);
+const tapasLocales={};
+const tapaUrl=(a,px)=>tapasLocales[a.id]||(a.cover&&a.cover.startsWith('tapas/')?a.cover:null)||(a.cover?a.cover.replace(/\d+x\d+bb/,px+'x'+px+'bb'):'https://coverartarchive.org/release-group/'+encodeURIComponent(a.id)+'/front-'+(px>300?500:250));
 
 /* Repo de GitHub: se detecta solo desde la dirección usuario.github.io/repo */
 const OWNER=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'';
@@ -174,11 +179,19 @@ async function catalogo(term,limit){
   try{return await deezer(term,Math.min(limit||100,100))}catch(e){err=err||e}
   throw err;
 }
+async function musicbrainz(t){
+  const r=await fetch('https://musicbrainz.org/ws/2/release-group?'+new URLSearchParams({query:t+' AND primarytype:album',limit:'25',fmt:'json'}),{headers:{Accept:'application/json'}});
+  if(!r.ok) throw new Error('MusicBrainz '+r.status);
+  const d=await r.json();
+  return (d['release-groups']||[]).map(g=>({collectionId:'mb'+g.id,collectionName:g.title,
+    artistName:(g['artist-credit']||[]).map(a=>(a.name||a.artist?.name||'')+(a.joinphrase||'')).join(''),
+    releaseDate:g['first-release-date']||'',artworkUrl100:'https://coverartarchive.org/release-group/'+g.id+'/front-500',collectionViewUrl:''}));
+}
 async function buscarTodo(t){
   const PAISES=['AR','US','MX','ES','BR','CL','GB','FR','DE','JP'];
-  const rs=await Promise.allSettled([...PAISES.map((p,i)=>itunes(t,i?25:50,p)),deezer(t,50)]);
-  const nAp=rs.slice(0,-1).reduce((t,r)=>t+(r.value||[]).length,0), okAp=rs.slice(0,-1).some(r=>r.status==='fulfilled'), dzR=rs[rs.length-1];
-  buscarTodo.info=`Apple: ${okAp?nAp+' resultados':'no respondió'} · Deezer: ${dzR.status==='fulfilled'?dzR.value.length+' resultados':'no respondió'}`;
+  const rs=await Promise.allSettled([...PAISES.map((p,i)=>itunes(t,i?25:50,p)),deezer(t,50),musicbrainz(t)]);
+  const ap=rs.slice(0,PAISES.length), nAp=ap.reduce((t,r)=>t+(r.value||[]).length,0), okAp=ap.some(r=>r.status==='fulfilled'), dzR=rs[PAISES.length], mbR=rs[PAISES.length+1];
+  buscarTodo.info=`Apple: ${okAp?nAp+' resultados':'no respondió'} · Deezer: ${dzR.status==='fulfilled'?dzR.value.length+' resultados':'no respondió'} · MusicBrainz: ${mbR.status==='fulfilled'?mbR.value.length+' resultados':'no respondió'}`;
   if(rs.every(r=>r.status==='rejected')) throw rs[0].reason;
   const vistos=new Set(), out=[];
   for(const x of rs.flatMap(r=>r.value||[])){
@@ -487,6 +500,26 @@ $('res').addEventListener('click',async e=>{
     pista();
   }catch(err){b.disabled=false;b.textContent=txt;estado(err.message)}
 });
+async function achicar(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,mal)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>mal(new Error('No pude leer esa imagen.'));i.src=url});
+    const lado=Math.min(img.naturalWidth,img.naturalHeight), px=Math.min(800,lado);
+    const c=document.createElement('canvas'); c.width=c.height=px;
+    c.getContext('2d').drawImage(img,(img.naturalWidth-lado)/2,(img.naturalHeight-lado)/2,lado,lado,0,0,px,px);
+    return c.toDataURL('image/jpeg',0.85);
+  }finally{URL.revokeObjectURL(url)}
+}
+$('mTapa').addEventListener('change',async()=>{
+  const f=$('mTapa').files[0]; if(!f){$('mPrev').hidden=true;return}
+  try{$('mPrev').src=await achicar(f);$('mPrev').hidden=false}catch(err){estado(err.message)}
+});
+async function subirTapa(id,dataUrl){
+  const path='tapas/'+id+'.jpg';
+  const r=await gh(path,{method:'PUT',body:JSON.stringify({message:'Tapa '+id,content:dataUrl.split(',')[1]})});
+  if(!r.ok) throw new Error('No se pudo subir la tapa ('+r.status+')');
+  tapasLocales[id]=dataUrl; return path;
+}
 $('fManual').addEventListener('submit',async e=>{
   e.preventDefault();
   const extra=e.submitter&&e.submitter.dataset.m==='x';
@@ -495,9 +528,10 @@ $('fManual').addEventListener('submit',async e=>{
   const a={id:'m'+Date.now(),title,artist,date:$('mAnio').value.trim(),tags:[],cover:'',url:/^https:\/\//.test(link)?link:'',mio:true};
   const bs=[...e.target.querySelectorAll('button')]; bs.forEach(b=>b.disabled=true);
   try{
+    if($('mTapa').files[0]){estado('Subiendo la tapa…');a.cover=await subirTapa(a.id,await achicar($('mTapa').files[0]))}
     if(extra){await sumarDisco(a);estado('¡Sumado! Está en “También hoy”.');$('extras').scrollIntoView({behavior:'smooth'})}
     else{await guardarDia(hoyStr(),a);delDia=a;mostrar(a,tipoHoy(a));estado('¡Listo! Ya es el disco de hoy.');window.scrollTo({top:0,behavior:'smooth'})}
-    e.target.reset(); $('manual').open=false; pista();
+    e.target.reset(); $('mPrev').hidden=true; $('manual').open=false; pista();
   }catch(err){estado(err.message)}
   finally{bs.forEach(b=>b.disabled=false)}
 });
