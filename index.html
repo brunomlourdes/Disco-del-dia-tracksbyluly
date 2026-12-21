@@ -49,7 +49,10 @@ header h1{font-size:clamp(32px,7vw,52px)}
 #res .bs button{padding:0 14px}
 #nota{font-size:18px;line-height:1.5;margin:0 0 20px;padding-left:14px;border-left:4px solid var(--acc);white-space:pre-wrap;overflow-wrap:anywhere}
 #notaTxt{width:100%;min-height:110px;font:16px/1.5 Archivo,sans-serif;padding:12px 16px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
-#lista .n{display:block;font-style:italic;color:var(--mut);font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#lista .n{font-style:italic;color:var(--mut);font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+#lista .n.abierta{display:block;-webkit-line-clamp:unset}
+#lista .mas{display:none;background:none;border:0;padding:0;min-height:32px;color:var(--acc);font-size:14px;font-weight:600;border-radius:0}
+#lista .mas.si{display:inline-block}
 .exn{margin:6px 0 0;font-style:italic;white-space:pre-wrap;overflow-wrap:anywhere}
 #pista{color:var(--acc)!important;font-weight:600}
 #exlist{list-style:none;margin:0;padding:0;display:grid;gap:14px}
@@ -141,7 +144,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <button id="mas" hidden>Ver más</button>
 </section>
 
-<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 10</span><button id="soy">Soy Lulu</button></footer>
+<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 11</span><button id="soy">Soy Lulu</button></footer>
 </main>
 
 <script>
@@ -461,9 +464,16 @@ function mostrar(a,tipo){
 let hist=[], cuantos=30;
 function pintarHist(){
   const h=hist.filter(x=>x.dia!==hoyStr()&&x.a);
-  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}${(x.extra||[]).map(b=>` <span class="m">+</span> <a href="https://open.spotify.com/search/${esc(encodeURIComponent(b.artist+' '+b.title))}" target="_blank" rel="noopener"><b>${esc(b.title)}</b></a> — ${esc(b.artist)}`).join('')}${x.a.nota?`<span class="n">“${esc(x.a.nota)}”</span>`:''}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
+  $('lista').innerHTML=h.length?h.slice(0,cuantos).map(x=>`<li><div class="th"><img loading="lazy" alt="" src="${esc(tapaUrl(x.a,120))}" onerror="this.remove()"></div><div><a href="https://open.spotify.com/search/${esc(encodeURIComponent(x.a.artist+' '+x.a.title))}" target="_blank" rel="noopener"><b>${esc(x.a.title)}</b></a> — ${esc(x.a.artist)}${(x.extra||[]).map(b=>` <span class="m">+</span> <a href="https://open.spotify.com/search/${esc(encodeURIComponent(b.artist+' '+b.title))}" target="_blank" rel="noopener"><b>${esc(b.title)}</b></a> — ${esc(b.artist)}`).join('')}${x.a.nota?`<span class="n">“${esc(x.a.nota)}”</span><button type="button" class="mas">Leer más</button>`:''}<span class="d">${esc(fmt(x.dia))}</span></div></li>`).join(''):'<li><div></div><div class="m">Todavía no hay días anteriores.</div></li>';
   $('mas').hidden=h.length<=cuantos;
+  requestAnimationFrame(()=>{for(const n of document.querySelectorAll('#lista .n')){const b=n.nextElementSibling;if(b&&n.scrollHeight>n.clientHeight+2)b.classList.add('si')}});
 }
+$('lista').addEventListener('click',e=>{
+  const t=e.target.closest('.n, .mas'); if(!t)return;
+  const n=t.classList.contains('n')?t:t.previousElementSibling, b=n.nextElementSibling;
+  if(!b||!b.classList.contains('si'))return;
+  const ab=n.classList.toggle('abierta'); b.textContent=ab?'Leer menos':'Leer más';
+});
 $('mas').addEventListener('click',()=>{cuantos+=30;pintarHist()});
 
 let delDia=null, ocupado=false;
