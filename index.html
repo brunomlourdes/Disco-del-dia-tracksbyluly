@@ -144,7 +144,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <button id="mas" hidden>Ver más</button>
 </section>
 
-<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 11</span><button id="soy">Soy Lulu</button></footer>
+<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 12</span><button id="soy">Soy Lulu</button></footer>
 </main>
 
 <script>
@@ -393,6 +393,16 @@ async function leerHist(){
     const r=await gh(ARCHIVO+'?t='+Date.now());
     if(r.status===404){sha=null;return[]}
     const j=await r.json(); sha=j.sha; return JSON.parse(b64d(j.content)||'[]');
+  }
+  if(OWNER){
+    try{
+      const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${ARCHIVO}?t=${Date.now()}`,{headers:{Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+      if(r.ok) return await r.json();
+    }catch{}
+    try{
+      const r=await fetch(`https://raw.githubusercontent.com/${OWNER}/${REPO}/main/${ARCHIVO}?t=${Date.now()}`,{cache:'no-store'});
+      if(r.ok) return await r.json();
+    }catch{}
   }
   const r=await fetch(ARCHIVO+'?t='+Date.now(),{cache:'no-store'});
   return r.ok?r.json():[];
