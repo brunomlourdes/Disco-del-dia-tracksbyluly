@@ -109,6 +109,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <p id="pista" hidden></p>
   <form id="fNota" style="display:grid;gap:10px;margin:4px 0 22px">
     <label for="notaTxt" style="font-weight:600">Escribí algo sobre el disco de hoy</label>
+    <p id="borrMsg" hidden style="color:var(--acc);font-weight:600;margin:0"></p>
     <textarea id="notaTxt" placeholder="Por qué lo elegiste, qué tema no te podés perder, dónde lo escuchaste…"></textarea>
     <div class="fila"><button class="p" type="submit">Guardar comentario</button></div>
   </form>
@@ -144,7 +145,7 @@ footer button{min-height:32px;padding:0 12px;border-width:1px;font-size:13px;col
   <button id="mas" hidden>Ver más</button>
 </section>
 
-<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 12</span><button id="soy">Soy Lulu</button></footer>
+<footer><span>Catálogos: Apple Music, Deezer y MusicBrainz · versión 13</span><button id="soy">Soy Lulu</button></footer>
 </main>
 
 <script>
@@ -385,6 +386,7 @@ const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,''))
 let token=ls.get('tbl:token'), sha=null;
 async function gh(path,opt={}){
   const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`,{...opt,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',...(opt.headers||{})}});
+  if(r.status===401||r.status===403) throw new Error('Tu clave de GitHub venció o no tiene permiso ('+r.status+'). Creá una nueva, tocá “Salir” y entrá otra vez con “Soy Lulu”. Lo que escribiste quedó guardado como borrador en este celu.');
   if(!r.ok&&r.status!==404) throw new Error('GitHub respondió '+r.status);
   return r;
 }
@@ -422,7 +424,7 @@ async function editarDia(dia,cambio,msg){
   const body={message:msg,content:b64e(JSON.stringify(h,null,1))};
   if(sha) body.sha=sha;
   const r=await gh(ARCHIVO,{method:'PUT',body:JSON.stringify(body)});
-  if(!r.ok) throw new Error('No se pudo guardar ('+r.status+')');
+  if(!r.ok) throw new Error('No se pudo guardar ('+r.status+'). Lo que escribiste quedó guardado como borrador en este celu; probá de nuevo.');
   sha=(await r.json()).content.sha; hist=h; pintarHist(); pintarExtras();
 }
 async function sumarDisco(a){
@@ -496,12 +498,12 @@ async function iniciar(){
   pintarHist();
   const ya=hist.find(x=>x.dia===dia);
   pintarExtras();
-  if(ya&&ya.a){delDia=ya.a;mostrar(ya.a,tipoHoy(ya.a));estado('');pista();return}
+  if(ya&&ya.a){delDia=ya.a;mostrar(ya.a,tipoHoy(ya.a));estado('');pista();recuperarBorrador();return}
   try{ocupado=true;$('otro').disabled=true;
     delDia=await azar(rng('disco-'+dia)); mostrar(delDia,'Disco de hoy'); estado(delDia.offline?'No pude conectarme con Apple ni con Deezer, así que este salió de la lista de clásicos.':'');
     if(token&&OWNER) await guardarDia(dia,delDia);
   }catch(e){$('titulo').textContent='Sin conexión al catálogo';estado(e.message+' Tocá “Dame otro al azar” para reintentar.')}
-  finally{ocupado=false;$('otro').disabled=false}
+  finally{ocupado=false;$('otro').disabled=false;recuperarBorrador()}
 }
 $('otro').addEventListener('click',async()=>{
   if(ocupado)return; if(!delDia){iniciar();return} ocupado=true;$('otro').disabled=true;$('tapa').innerHTML=vinilo(true);
@@ -567,6 +569,16 @@ $('fManual').addEventListener('submit',async e=>{
   }catch(err){estado(err.message)}
   finally{bs.forEach(b=>b.disabled=false)}
 });
+const BORR='tbl:borrador';
+$('notaTxt').addEventListener('input',()=>ls.set(BORR,JSON.stringify({dia:hoyStr(),txt:$('notaTxt').value})));
+function recuperarBorrador(){
+  let b=null; try{b=JSON.parse(ls.get(BORR))}catch{}
+  if(!b||!b.txt||!token) return;
+  if(delDia&&b.txt.trim()===(delDia.nota||'').trim()){ls.set(BORR,null);return}
+  $('notaTxt').value=b.txt;
+  $('borrMsg').hidden=false;
+  $('borrMsg').textContent=b.dia===hoyStr()?'Recuperé un borrador que no se había guardado. Revisalo y tocá “Guardar comentario”.':`Recuperé un borrador del ${fmt(b.dia)} que no se había guardado. Si es para hoy, tocá “Guardar comentario”; si no, copialo antes de borrarlo.`;
+}
 $('fNota').addEventListener('submit',async e=>{
   e.preventDefault(); if(!delDia){estado('Primero tiene que haber un disco de hoy.');return}
   const txt=$('notaTxt').value.trim(), b=e.target.querySelector('button');
@@ -574,6 +586,7 @@ $('fNota').addEventListener('submit',async e=>{
   try{
     await editarDia(hoyStr(),x=>{if(!x.a)x.a=delDia; if(txt)x.a.nota=txt; else delete x.a.nota},`Comentario del ${hoyStr()}`);
     delDia=hist.find(x=>x.dia===hoyStr()).a; mostrar(delDia,tipoHoy(delDia));
+    ls.set(BORR,null); $('borrMsg').hidden=true;
     estado(txt?'¡Comentario guardado!':'Comentario borrado.');
   }catch(err){estado(err.message)}
   finally{b.disabled=false;b.textContent='Guardar comentario'}
