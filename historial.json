@@ -1,5 +1,19 @@
 [
  {
+  "dia": "2026-12-31",
+  "a": {
+   "id": "dz345395",
+   "title": "Lado B Lado A",
+   "artist": "O Rappa",
+   "date": "",
+   "tags": [],
+   "cover": "https://cdn-images.dzcdn.net/images/cover/d61bb47ae9686ef1f64f0d8537ed6ebe/1000x1000-000000-80-0-0.jpg",
+   "url": "https://www.deezer.com/album/345395",
+   "mio": false,
+   "min": 57
+  }
+ },
+ {
   "dia": "2026-12-30",
   "a": {
    "id": "dz574703351",
