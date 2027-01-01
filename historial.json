@@ -1,5 +1,19 @@
 [
  {
+  "dia": "2027-01-01",
+  "a": {
+   "id": "dz718700941",
+   "title": "The Sky, The Earth & All Between",
+   "artist": "Architects",
+   "date": "",
+   "tags": [],
+   "cover": "https://cdn-images.dzcdn.net/images/cover/07c448d0d44dbf88115fea0c9e7b53af/1000x1000-000000-80-0-0.jpg",
+   "url": "https://www.deezer.com/album/718700941",
+   "mio": false,
+   "min": 42
+  }
+ },
+ {
   "dia": "2026-12-31",
   "a": {
    "id": "dz1215366",
