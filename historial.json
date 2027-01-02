@@ -1,5 +1,19 @@
 [
  {
+  "dia": "2027-01-02",
+  "a": {
+   "id": "dz6985430",
+   "title": "Street-Legal",
+   "artist": "Bob Dylan",
+   "date": "",
+   "tags": [],
+   "cover": "https://cdn-images.dzcdn.net/images/cover/c73b4991762558b03b369b77bd63e7dc/1000x1000-000000-80-0-0.jpg",
+   "url": "https://www.deezer.com/album/6985430",
+   "mio": false,
+   "min": 50
+  }
+ },
+ {
   "dia": "2027-01-01",
   "a": {
    "id": "dz1215797",
